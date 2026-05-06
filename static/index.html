@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>TrafficEye</title>
+    <meta charset="utf-8">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+        }
+
+        #topbar {
+            background: #0b78d0;
+            color: white;
+            padding: 15px 25px;
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        #map {
+            height: calc(100vh - 60px);
+            width: 100%;
+        }
+
+        #routeSearchBox {
+            position: absolute;
+            top: 80px;
+            left: 20px;
+            z-index: 1000;
+            background: white;
+            padding: 12px;
+            border-radius: 14px;
+            width: 300px;
+            box-shadow: 0 6px 16px rgba(0,0,0,0.25);
+        }
+
+        #closeRouteBtn {
+            position: absolute;
+            top: 6px;
+            right: 8px;
+            border: none;
+            background: transparent;
+            font-size: 18px;
+            cursor: pointer;
+            color: #777;
+            display: none;
+        }
+
+        #routeSearchBox input {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 8px;
+            font-size: 14px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            box-sizing: border-box;
+        }
+
+        .suggestions {
+            background: white;
+            border: 1px solid #ccc;
+            max-height: 160px;
+            overflow-y: auto;
+            margin-bottom: 8px;
+            display: none;
+            font-size: 13px;
+        }
+
+        .suggestionItem {
+            padding: 8px;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+        }
+
+        .suggestionItem:hover {
+            background: #f1f1f1;
+        }
+
+        #myLocationBtn {
+            display: block;
+            width: 145px;
+            margin-left: auto;
+            background: #f1f1f1;
+            color: #333;
+            padding: 8px;
+            border: none;
+            border-radius: 10px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        #routeButtons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        #findRouteBtn,
+        #startRouteBtn,
+        #stopRouteBtn {
+            width: 100%;
+            padding: 10px;
+            border: none;
+            border-radius: 10px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        #findRouteBtn {
+            background: #0b78d0;
+            color: white;
+            grid-column: span 2;
+        }
+
+        #startRouteBtn {
+            background: #21a67a;
+            color: white;
+            display: none;
+        }
+
+        #stopRouteBtn {
+            background: #e53935;
+            color: white;
+            display: none;
+        }
+
+        #reportBtn {
+            position: absolute;
+            right: 30px;
+            bottom: 30px;
+            z-index: 1000;
+            background: #0b78d0;
+            color: white;
+            border: none;
+            border-radius: 35px;
+            padding: 18px 28px;
+            font-size: 22px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+
+        #reportPanel {
+            display: none;
+            position: absolute;
+            right: 30px;
+            bottom: 100px;
+            z-index: 1000;
+            background: white;
+            border-radius: 15px;
+            padding: 15px;
+            width: 260px;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.3);
+        }
+
+        .riskOption {
+            padding: 12px;
+            font-size: 18px;
+            cursor: pointer;
+            border-bottom: 1px solid #ddd;
+        }
+
+        .riskOption:hover {
+            background: #f1f1f1;
+        }
+
+        #instruction {
+            display: none;
+            position: absolute;
+            top: 285px;
+            left: 30px;
+            z-index: 1000;
+            background: white;
+            padding: 12px 20px;
+            border-radius: 12px;
+            font-size: 18px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+        }
+
+        #warningBox {
+            display: none;
+            position: absolute;
+            left: 30px;
+            bottom: 30px;
+            z-index: 1000;
+            background: white;
+            padding: 15px;
+            border-radius: 15px;
+            max-width: 380px;
+            font-size: 17px;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+
+<body>
+
+<div id="topbar">TrafficEye</div>
+
+<div id="routeSearchBox">
+    <button id="closeRouteBtn">✕</button>
+
+    <input id="fromInput" type="text" placeholder="Од: внеси локација или GPS">
+    <div id="fromSuggestions" class="suggestions"></div>
+
+    <button id="myLocationBtn">📍 Моја локација</button>
+
+    <input id="toInput" type="text" placeholder="До: внеси локација">
+    <div id="toSuggestions" class="suggestions"></div>
+
+    <div id="routeButtons">
+        <button id="findRouteBtn">🧭 Најди рута</button>
+        <button id="startRouteBtn">▶️ Почни</button>
+        <button id="stopRouteBtn">⏹️ Стоп</button>
+    </div>
+</div>
+
+<div id="instruction">Кликни на мапата каде што е ризикот</div>
+<div id="warningBox"></div>
+<div id="map"></div>
+
+<button id="reportBtn">+ Пријави</button>
+
+<div id="reportPanel">
+    <div class="riskOption" data-type="camera">📷 Камера</div>
+    <div class="riskOption" data-type="police">👮 Полиција</div>
+    <div class="riskOption" data-type="accident">🚨 Сообраќајка</div>
+    <div class="riskOption" data-type="danger">⚠️ Опасност</div>
+    <div class="riskOption" data-type="road">🚧 Лош пат</div>
+    <div class="riskOption" data-type="car">🚗 Паркирано возило</div>
+    <div class="riskOption" data-type="other">💬 Друго</div>
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+const map = L.map('map').setView([41.9981, 21.4254], 13);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19
+}).addTo(map);
+
+let selectedType = null;
+let reportMode = false;
+
+let routeLine = null;
+let startMarker = null;
+let endMarker = null;
+let myLocationMarker = null;
+let userMarker = null;
+
+let allReports = [];
+let selectedFrom = null;
+let selectedTo = null;
+let lastWarningId = null;
+let trackingStarted = false;
+let watchId = null;
+let currentRouteCoords = [];
+
+const riskData = {
+    camera: { icon: "📷", text: "Камера" },
+    police: { icon: "👮", text: "Полиција" },
+    accident: { icon: "🚨", text: "Сообраќајка" },
+    danger: { icon: "⚠️", text: "Опасност" },
+    road: { icon: "🚧", text: "Лош пат" },
+    car: { icon: "🚗", text: "Паркирано возило" },
+    other: { icon: "💬", text: "Друго" }
+};
+
+function timeAgo(dateString) {
+    if (!dateString) return "";
+    const diffMin = Math.floor((new Date() - new Date(dateString)) / 60000);
+    const diffHours = Math.floor(diffMin / 60);
+
+    if (diffMin < 1) return "пред малку";
+    if (diffMin < 60) return `пред ${diffMin} минути`;
+    if (diffHours < 24) return `пред ${diffHours} часа`;
+    return `пред ${Math.floor(diffHours / 24)} дена`;
+}
+
+function createEmojiIcon(emoji) {
+    return L.divIcon({
+        html: `<div style="
+            font-size:32px;
+            background:white;
+            border-radius:12px;
+            padding:8px;
+            box-shadow:0 2px 8px rgba(0,0,0,0.3);
+        ">${emoji}</div>`,
+        className: "",
+        iconSize: [50, 50],
+        iconAnchor: [25, 25]
+    });
+}
+
+function createNavigationIcon(angle = 0) {
+    return L.divIcon({
+        html: `<div style="
+            transform: rotate(${angle}deg);
+            font-size: 36px;
+            color: #0b78d0;
+            text-shadow: 0 2px 6px rgba(0,0,0,0.35);
+        ">➤</div>`,
+        className: "",
+        iconSize: [40, 40],
+        iconAnchor: [20, 20]
+    });
+}
+
+function createMarker(report) {
+    const risk = riskData[report.type];
+    if (!risk) return;
+
+    const marker = L.marker([report.lat, report.lng], {
+        icon: createEmojiIcon(risk.icon)
+    }).addTo(map);
+
+    marker.bindPopup(`
+        ${risk.icon} ${risk.text}<br>
+        ${timeAgo(report.created_at)}<br><br>
+        <button onclick="deleteReport(${report.id}, marker_${report.id})">
+            ❌ Веќе нема
+        </button>
+    `);
+
+    window[`marker_${report.id}`] = marker;
+}
+
+function loadReports() {
+    fetch("/reports")
+        .then(res => res.json())
+        .then(data => {
+            allReports = data;
+            data.forEach(createMarker);
+        });
+}
+
+function deleteReport(reportId, marker) {
+    fetch(`/reports/${reportId}`, {
+        method: "DELETE"
+    })
+    .then(res => res.json())
+    .then(() => {
+        map.removeLayer(marker);
+        allReports = allReports.filter(r => r.id !== reportId);
+    });
+}
+
+function distanceMeters(lat1, lng1, lat2, lng2) {
+    const R = 6371000;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLng = (lng2 - lng1) * Math.PI / 180;
+
+    const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1 * Math.PI / 180) *
+        Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLng / 2) ** 2;
+
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function getRouteAngle(lat, lng) {
+    if (!currentRouteCoords || currentRouteCoords.length < 2) return 0;
+
+    let nearestIndex = 0;
+    let nearestDistance = Infinity;
+
+    for (let i = 0; i < currentRouteCoords.length; i++) {
+        const p = currentRouteCoords[i];
+        const d = distanceMeters(lat, lng, p[0], p[1]);
+
+        if (d < nearestDistance) {
+            nearestDistance = d;
+            nearestIndex = i;
+        }
+    }
+
+    const nextIndex = Math.min(nearestIndex + 6, currentRouteCoords.length - 1);
+    const nextPoint = currentRouteCoords[nextIndex];
+
+    const lat1 = lat * Math.PI / 180;
+    const lat2 = nextPoint[0] * Math.PI / 180;
+    const dLng = (nextPoint[1] - lng) * Math.PI / 180;
+
+    const y = Math.sin(dLng) * Math.cos(lat2);
+    const x =
+        Math.cos(lat1) * Math.sin(lat2) -
+        Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+
+    const bearing = Math.atan2(y, x) * 180 / Math.PI;
+
+    return (bearing + 360) % 360;
+}
+
+async function searchLocations(query) {
+    if (query.length < 3) return [];
+
+    const url =
+        `https://nominatim.openstreetmap.org/search?` +
+        `format=json` +
+        `&q=${encodeURIComponent(query)}` +
+        `&limit=5` +
+        `&addressdetails=1` +
+        `&countrycodes=mk` +
+        `&bounded=1` +
+        `&viewbox=20.3,42.4,23.1,40.8`;
+
+    const response = await fetch(url);
+    return await response.json();
+}
+
+function setupAutocomplete(inputId, suggestionsId, type) {
+    const input = document.getElementById(inputId);
+    const box = document.getElementById(suggestionsId);
+    let timer = null;
+
+    input.addEventListener("input", function () {
+        clearTimeout(timer);
+
+        if (type === "from") selectedFrom = null;
+        if (type === "to") selectedTo = null;
+
+        timer = setTimeout(async () => {
+            const query = input.value.trim();
+
+            if (query.length < 3) {
+                box.style.display = "none";
+                return;
+            }
+
+            const results = await searchLocations(query);
+            box.innerHTML = "";
+
+            if (results.length === 0) {
+                box.style.display = "none";
+                return;
+            }
+
+            results.forEach(place => {
+                const item = document.createElement("div");
+                item.className = "suggestionItem";
+                item.innerText = place.display_name;
+
+                item.onclick = () => {
+                    input.value = place.display_name;
+                    box.style.display = "none";
+
+                    const selectedPlace = {
+                        lat: parseFloat(place.lat),
+                        lng: parseFloat(place.lon),
+                        name: place.display_name
+                    };
+
+                    if (type === "from") selectedFrom = selectedPlace;
+                    else selectedTo = selectedPlace;
+                };
+
+                box.appendChild(item);
+            });
+
+            box.style.display = "block";
+        }, 500);
+    });
+}
+
+async function geocodeIfNotSelected(text) {
+    const results = await searchLocations(text);
+    if (!results || results.length === 0) return null;
+
+    return {
+        lat: parseFloat(results[0].lat),
+        lng: parseFloat(results[0].lon),
+        name: results[0].display_name
+    };
+}
+
+async function findRouteBySearch() {
+    const fromText = document.getElementById("fromInput").value.trim();
+    const toText = document.getElementById("toInput").value.trim();
+    const warningBox = document.getElementById("warningBox");
+
+    if (!fromText || !toText) {
+        alert("Внеси почетна и крајна локација.");
+        return;
+    }
+
+    warningBox.innerHTML = "🔎 Барам локации...";
+    warningBox.style.display = "block";
+
+    const fromLocation = selectedFrom || await geocodeIfNotSelected(fromText);
+    const toLocation = selectedTo || await geocodeIfNotSelected(toText);
+
+    if (!fromLocation) {
+        alert("Не ја најдов почетната локација.");
+        warningBox.style.display = "none";
+        return;
+    }
+
+    if (!toLocation) {
+        alert("Не ја најдов крајната локација.");
+        warningBox.style.display = "none";
+        return;
+    }
+
+    stopLiveTracking(false);
+
+    if (routeLine) map.removeLayer(routeLine);
+    if (startMarker) map.removeLayer(startMarker);
+    if (endMarker) map.removeLayer(endMarker);
+
+    startMarker = L.marker([fromLocation.lat, fromLocation.lng])
+        .addTo(map)
+        .bindPopup("Почеток:<br>" + fromLocation.name);
+
+    endMarker = L.marker([toLocation.lat, toLocation.lng])
+        .addTo(map)
+        .bindPopup("Крај:<br>" + toLocation.name);
+
+    warningBox.innerHTML = "🧭 Цртам рута...";
+
+    const routeUrl =
+        `https://router.project-osrm.org/route/v1/driving/` +
+        `${fromLocation.lng},${fromLocation.lat};${toLocation.lng},${toLocation.lat}` +
+        `?overview=full&geometries=geojson`;
+
+    fetch(routeUrl)
+        .then(res => res.json())
+        .then(data => {
+            if (!data.routes || data.routes.length === 0) {
+                alert("Не може да се најде рута.");
+                warningBox.style.display = "none";
+                return;
+            }
+
+            const coords = data.routes[0].geometry.coordinates;
+            const routeCoords = coords.map(c => [c[1], c[0]]);
+            currentRouteCoords = routeCoords;
+
+            routeLine = L.polyline(routeCoords, {
+                color: "blue",
+                weight: 6
+            }).addTo(map);
+
+            map.fitBounds(routeLine.getBounds());
+            warningBox.style.display = "none";
+            lastWarningId = null;
+
+            document.getElementById("startRouteBtn").style.display = "block";
+            document.getElementById("stopRouteBtn").style.display = "none";
+            document.getElementById("closeRouteBtn").style.display = "block";
+        })
+        .catch(() => {
+            alert("Грешка при цртање рута.");
+            warningBox.style.display = "none";
+        });
+}
+
+function clearRoute() {
+    stopLiveTracking(false);
+
+    if (routeLine) {
+        map.removeLayer(routeLine);
+        routeLine = null;
+    }
+
+    if (startMarker) {
+        map.removeLayer(startMarker);
+        startMarker = null;
+    }
+
+    if (endMarker) {
+        map.removeLayer(endMarker);
+        endMarker = null;
+    }
+
+    if (userMarker) {
+        map.removeLayer(userMarker);
+        userMarker = null;
+    }
+
+    if (myLocationMarker) {
+        map.removeLayer(myLocationMarker);
+        myLocationMarker = null;
+    }
+
+    document.getElementById("warningBox").style.display = "none";
+    document.getElementById("fromInput").value = "";
+    document.getElementById("toInput").value = "";
+    document.getElementById("fromSuggestions").style.display = "none";
+    document.getElementById("toSuggestions").style.display = "none";
+
+    document.getElementById("startRouteBtn").style.display = "none";
+    document.getElementById("stopRouteBtn").style.display = "none";
+    document.getElementById("closeRouteBtn").style.display = "none";
+
+    selectedFrom = null;
+    selectedTo = null;
+    lastWarningId = null;
+    currentRouteCoords = [];
+}
+
+function startLiveTracking() {
+    if (trackingStarted) {
+        alert("Рутата веќе е стартувана.");
+        return;
+    }
+
+    if (!navigator.geolocation) {
+        alert("Нема GPS поддршка.");
+        return;
+    }
+
+    trackingStarted = true;
+
+    document.getElementById("startRouteBtn").style.display = "none";
+    document.getElementById("stopRouteBtn").style.display = "block";
+
+    watchId = navigator.geolocation.watchPosition(position => {
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+
+        if (userMarker) {
+            map.removeLayer(userMarker);
+        }
+
+        const angle = getRouteAngle(lat, lng);
+
+        userMarker = L.marker([lat, lng], {
+            icon: createNavigationIcon(angle)
+        }).addTo(map);
+
+        map.setView([lat, lng], 17);
+
+        checkNearbyRisks(lat, lng);
+
+    }, () => {
+        console.log("GPS error");
+    }, {
+        enableHighAccuracy: true,
+        maximumAge: 0,
+        timeout: 5000
+    });
+}
+
+function stopLiveTracking(showStartButton = true) {
+    if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+    }
+
+    trackingStarted = false;
+
+    if (userMarker) {
+        map.removeLayer(userMarker);
+        userMarker = null;
+    }
+
+    if (myLocationMarker) {
+        map.removeLayer(myLocationMarker);
+        myLocationMarker = null;
+    }
+
+    document.getElementById("stopRouteBtn").style.display = "none";
+
+    if (showStartButton && routeLine) {
+        document.getElementById("startRouteBtn").style.display = "block";
+    }
+}
+
+function checkNearbyRisks(lat, lng) {
+    let closest = null;
+
+    allReports.forEach(r => {
+        const dist = distanceMeters(lat, lng, r.lat, r.lng);
+
+        if (dist <= 500) {
+            if (!closest || dist < closest.dist) {
+                closest = {
+                    report: r,
+                    dist: Math.round(dist)
+                };
+            }
+        }
+    });
+
+    if (closest) {
+        if (lastWarningId === closest.report.id) return;
+
+        lastWarningId = closest.report.id;
+
+        const risk = riskData[closest.report.type];
+
+        alert(`${risk.icon} ${risk.text} за ${closest.dist}m`);
+    }
+}
+
+document.getElementById("myLocationBtn").addEventListener("click", function () {
+    if (!navigator.geolocation) {
+        alert("Твојот browser не поддржува локација.");
+        return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+        function (position) {
+            selectedFrom = {
+                lat: position.coords.latitude,
+                lng: position.coords.longitude,
+                name: "Моја локација"
+            };
+
+            document.getElementById("fromInput").value = "Моја локација";
+
+            if (myLocationMarker) map.removeLayer(myLocationMarker);
+
+            myLocationMarker = L.marker([selectedFrom.lat, selectedFrom.lng])
+                .addTo(map)
+                .bindPopup("📍 Моја локација")
+                .openPopup();
+
+            map.setView([selectedFrom.lat, selectedFrom.lng], 15);
+        },
+        function () {
+            alert("Не можам да ја земам твојата локација. Дозволи Location во browser.");
+        },
+        {
+            enableHighAccuracy: true,
+            timeout: 10000,
+            maximumAge: 0
+        }
+    );
+});
+
+document.getElementById("reportBtn").addEventListener("click", function () {
+    const panel = document.getElementById("reportPanel");
+    panel.style.display = panel.style.display === "block" ? "none" : "block";
+});
+
+document.getElementById("findRouteBtn").addEventListener("click", findRouteBySearch);
+
+document.getElementById("startRouteBtn").addEventListener("click", function () {
+    if (!routeLine) {
+        alert("Прво најди рута.");
+        return;
+    }
+
+    startLiveTracking();
+});
+
+document.getElementById("stopRouteBtn").addEventListener("click", function () {
+    stopLiveTracking(true);
+});
+
+document.getElementById("closeRouteBtn").addEventListener("click", clearRoute);
+
+document.querySelectorAll(".riskOption").forEach(option => {
+    option.addEventListener("click", function () {
+        selectedType = this.dataset.type;
+        reportMode = true;
+
+        document.getElementById("reportPanel").style.display = "none";
+        document.getElementById("instruction").style.display = "block";
+    });
+});
+
+map.on("click", function(e) {
+    if (!reportMode || !selectedType) return;
+
+    fetch("/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            type: selectedType,
+            lat: e.latlng.lat,
+            lng: e.latlng.lng
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+        allReports.push(data);
+        createMarker(data);
+        window[`marker_${data.id}`].openPopup();
+    });
+
+    reportMode = false;
+    selectedType = null;
+    document.getElementById("instruction").style.display = "none";
+});
+
+setupAutocomplete("fromInput", "fromSuggestions", "from");
+setupAutocomplete("toInput", "toSuggestions", "to");
+
+loadReports();
+</script>
+
+</body>
+</html>
